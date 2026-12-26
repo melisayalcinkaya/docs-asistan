@@ -1,0 +1,20 @@
+[project]
+name = "docs-asistan"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Melisa Yalçınkaya", email = "<melisa.yalcinkaya22@gmail.com>" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.5.5",
+    "sentence-transformers>=6.3.0",
+]
+
+[project.scripts]
+docs-asistan = "docs_asistan:main"
+
+[build-system]
+requires = ["uv_build>=0.12.15,<0.13.0"]
+build-backend = "uv_build"
