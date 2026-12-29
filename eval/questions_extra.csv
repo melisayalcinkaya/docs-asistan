@@ -1,0 +1,5 @@
+id,soru,beklenen_cevap,kaynak_dosya,tur
+e1,"What are Cross Encoder scores typically used for in a search system?","Reranking: reordering candidate passages, usually retrieved by a faster model, by their relevance to the query.",docs/cross_encoder/usage/usage.rst,kavram
+e2,"Does a Cross Encoder compute something for each text separately or for each pair of texts?","For each pair of texts. It processes both texts together and returns one score per pair.",docs/quickstart.rst,kavram
+e3,"Do I need to fine-tune a reranker model, and why?","Fine-tuning can be crucial so the reranker does not reduce performance on your specific use case.",docs/cross_encoder/training_overview.md,kavram
+e4,"How many output labels does a reranker model have?","Always exactly 1 output label.",docs/cross_encoder/training_overview.md,detay
