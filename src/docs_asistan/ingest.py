@@ -3,7 +3,7 @@ from pathlib import Path
 HAM_VERI = Path("./data/raw/sentence-transformers")
 CIKTI = Path("./data/chunks.jsonl")
 MIN_KELIME_DOSYA = 50
-
+HARIC_KLASORLER = {"package_reference", "_static", "_templates"}
 
 def dosyalari_bul(kok: Path) -> list[Path]:
     """Dahil/hariç kurallarına uyan .md ve .rst dosyalarını döndürür."""
@@ -32,9 +32,8 @@ def dosyalari_bul(kok: Path) -> list[Path]:
 def haric_mi(yol: Path) -> bool:
     """Yol hariç tutulan bir klasörün içindeyse ya da sidebar dosyasıysa True döner."""
 
-    haric_yol_parcalari = {"package_reference", "_static", "_templates"}
-    
-    if any(parca in haric_yol_parcalari for parca in yol.parts):
+
+    if any(parca in HARIC_KLASORLER for parca in yol.parts):
         return True
     if yol.name.endswith("_sidebar.rst"):
         return True
@@ -43,7 +42,10 @@ def haric_mi(yol: Path) -> bool:
 
 def oku_ve_temizle(yol: Path) -> str:
     """Dosyayı okur, '.. include::' satırlarını siler."""
-    ...
+    metin = yol.read_text(encoding="utf-8")
+    satirlar = metin.splitlines()
+    temiz_satirlar = [s for s in satirlar if not s.lstrip().startswith(".. include::")]
+    return "\n".join(temiz_satirlar)
 
 
 def basliklara_bol(metin: str, yol: Path) -> list[dict]:
@@ -64,6 +66,20 @@ def kaydet(parcalar: list[dict], cikti: Path) -> None:
 if __name__ == "__main__":
     dosyalar = dosyalari_bul(HAM_VERI)
     print(f"Toplam: {len(dosyalar)}")
-    for yol in dosyalar[:5]:
-        print(yol.relative_to(HAM_VERI).as_posix())
+    metinler = {}
+    elenenler = []
+
+    for yol in dosyalar:
+        metin = oku_ve_temizle(yol)
+        if len(metin.split()) < MIN_KELIME_DOSYA:
+            elenenler.append(yol)
+            continue
+        metinler[yol] = metin
+
+    print(f"Kısa olduğu için elenen: {len(elenenler)}")
+    # Elenen dosyaların yollarını yazdır
+    for yol in elenenler:
+        print(f"Relative path: {yol.relative_to(HAM_VERI).as_posix()}")
+    print(f"İşlenecek dosya: {len(metinler)}")
+
     
