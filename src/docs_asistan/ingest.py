@@ -1,9 +1,12 @@
 from pathlib import Path
+import re
 
+BASLIK_DESENI = re.compile(r"^(#{1,6})\s+(.*)")
 HAM_VERI = Path("./data/raw/sentence-transformers")
 CIKTI = Path("./data/chunks.jsonl")
 MIN_KELIME_DOSYA = 50
 HARIC_KLASORLER = {"package_reference", "_static", "_templates"}
+
 
 def dosyalari_bul(kok: Path) -> list[Path]:
     """Dahil/hariç kurallarına uyan .md ve .rst dosyalarını döndürür."""
@@ -47,10 +50,57 @@ def oku_ve_temizle(yol: Path) -> str:
     temiz_satirlar = [s for s in satirlar if not s.lstrip().startswith(".. include::")]
     return "\n".join(temiz_satirlar)
 
-
+def model_turu(yol: Path):
+    """Dosya yoluna göre model türünü döndürür."""
+    if "sentence_transformer" in yol.relative_to(HAM_VERI).parts:
+        return "sentence_transformer"
+    elif "cross_encoder" in yol.relative_to(HAM_VERI).parts:
+        return "cross_encoder"
+    elif "bi_encoder" in yol.relative_to(HAM_VERI).parts:
+        return "bi_encoder"
+    else:
+        return "bilinmiyor"
+    
 def basliklara_bol(metin: str, yol: Path) -> list[dict]:
-    """Metni başlıklara göre böler. Her bölüm: baslik_yolu, metin."""
-    ...
+    """Metni başlıklara göre böler. Her bölüm: kaynak_dosya, baslik_yolu, metin."""
+    kaynak = yol.relative_to(HAM_VERI).as_posix()
+    tur = model_turu(yol)
+
+    bolumler = []
+    baslik_yigini = []
+    mevcut_satirlar = []
+    kod_blogunda = False
+
+    def bolumu_kaydet():
+        bolum_metni = "\n".join(mevcut_satirlar).strip()
+        if bolum_metni:                          # boş bölümleri kaydetme
+            bolumler.append({
+                "kaynak_dosya": kaynak,
+                "baslik_yolu": " > ".join([tur] + baslik_yigini),
+                "metin": bolum_metni,
+            })
+
+    for satir in metin.splitlines():
+        if satir.lstrip().startswith("```"):
+            kod_blogunda = not kod_blogunda
+            mevcut_satirlar.append(satir)        # kod bloğu metinde kalsın
+            continue
+
+        if not kod_blogunda:
+            eslesme = BASLIK_DESENI.match(satir)
+            if eslesme:
+                bolumu_kaydet()                  # önceki bölümü kaydet
+                mevcut_satirlar.clear()          # yeni bölüme başla
+                seviye = len(eslesme.group(1))
+                baslik = eslesme.group(2).strip()
+                baslik_yigini = baslik_yigini[:seviye - 1] + [baslik]
+                continue
+
+        mevcut_satirlar.append(satir)
+
+    bolumu_kaydet()                              # son bölümü de kaydet
+    return bolumler
+    
 
 
 def boyut_ayarla(bolumler: list[dict]) -> list[dict]:
@@ -82,4 +132,9 @@ if __name__ == "__main__":
         print(f"Relative path: {yol.relative_to(HAM_VERI).as_posix()}")
     print(f"İşlenecek dosya: {len(metinler)}")
 
+    test_yolu = HAM_VERI / "docs/sentence_transformer/training_overview.md"
+    bolumler = basliklara_bol(metinler[test_yolu], test_yolu)
+    print(f"Bölüm sayısı: {len(bolumler)}")
+    for b in bolumler[:15]:
+        print(b["baslik_yolu"], "|", len(b["metin"].split()), "kelime")
     
