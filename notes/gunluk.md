@@ -59,3 +59,47 @@
 **Yarın ilk iş:** 3. gün — parçalama. Önce kodun nerede duracağına
 karar vermek (src/ mi, src/docs_asistan/ mı), sonra ingest.py için
 dosya filtreleme kısmını yazmak.
+
+## 2026-12-30 — 3. gün (1. oturum)
+
+**Hedef:** ingest.py — dosyaları bulmak, okuyup temizlemek, başlıklara göre bölmek.
+**Durum:** Kısmen tamamlandı. Adım 1, 2 ve 3'ün Markdown kısmı bitti.
+RST başlıkları, boyut ayarı ve kaydetme kaldı.
+
+**Ne yaptım?**
+- Modülleri `src/docs_asistan/` paketinin içine taşıdım. Kodu artık
+  `uv run python -m docs_asistan.ingest` ile repo kökünden çalıştırıyorum.
+- Adım 1 (`dosyalari_bul`, `haric_mi`): 115 dosya bulundu
+  (27 .md, 20 .rst, 68 README). package_reference ve sidebar
+  dosyaları elendi.
+- Adım 2 (`oku_ve_temizle`): include satırları siliniyor. 50 kelime
+  filtresi 4 dosyayı eledi; hepsi `training/examples.rst`. Açıp baktım,
+  sadece README'lere link veren içindekiler sayfaları. 111 dosya işlenecek.
+- Adım 3 (`basliklara_bol`): Markdown başlıklarına göre bölme çalışıyor.
+  training_overview.md 17 bölüme ayrıldı, kod bloğundaki Python
+  yorumları başlık olarak algılanmıyor.
+
+**Nerede takıldım?**
+- README kalıbını `"README.md"` yazdım, sadece kökteki dosyayı buldu.
+  Doğrusu `"examples/**/README.md"`.
+- Dosyaları `git mv` ile değil normal taşıdığım için git onları
+  "silinmiş + yeni dosya" olarak gördü.
+
+**Öğrendiğim:**
+- `glob` sonucunu sıralamazsam dosya sırası bilgisayara göre değişebilir;
+  bu da parça id'lerinin değişmesi demek.
+- `git reset --soft HEAD~1` son commit'i geri alır ama değişiklikleri
+  korur; `--hard` değişiklikleri de siler. Push edilmiş commit'lerde
+  kullanılmaz.
+- `__pycache__/` repoya girmemeli, `.gitignore`'a ekledim.
+- Farklı işleri (yapı değişikliği ve kod) ayrı commit'lere koymak
+  geçmişi okumayı kolaylaştırıyor.
+
+**Gözlem:**
+- Bazı bölümler çok uzun: Model 1048, Multi-Dataset Training 653,
+  Evaluator 604 kelime. Model yaklaşık 200 kelimeden sonrasını
+  görmediği için boyut_ayarla şart.
+- docs/pretrained-models/ altındaki eski model listeleri aramayı
+  bozabilir. Sonra bakılacaklar listesine ekledim.
+
+**Yarın ilk iş:** RST başlıklarını eklemek.
