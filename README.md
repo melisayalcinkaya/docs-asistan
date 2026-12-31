@@ -46,7 +46,7 @@ ama hangi sayfaya bakacağını bilmeyen kişiler.
   - 50 kelimeden kısa dosyalar
   - Kaynak kod, testler, notebook'lar, görseller
 - Temizlik: `.. include::` satırları parçalamadan önce siliniyor
-- Toplam: 3. günde doldurulacak
+- Toplam: 111 dosya, 880 parça (ortalama 135 kelime, en kısa 30, en uzun 858)
 - Sürüm: commit `127d1de` (2026-12-26 tarihinde alındı)
 
 Ham veri `data/raw/` altında tutulur ve değiştirilmez. Tüm seçim
@@ -74,13 +74,25 @@ Henüz yok, 5. günde eklenecek.
 | Framework kullanmadan RAG | Her adımı anlamak için | Daha çok kod |
 | Veri kaynağı olarak dokümantasyon | Doğru cevap belgeden kontrol edilebilir | Tek kütüphaneyle sınırlı |
 | Ham veriyi değiştirmeden filtrelemeyi kodda yapmak | Tekrarlanabilirlik, sonradan farklı filtreleri deneyebilmek | Filtre kuralları kodda bakım gerektirir |
+| Parça id'si `dosya_yolu#sıra` biçiminde (ör. `docs/quickstart.rst#3`) | Bir dosya eklenip çıkarıldığında diğer dosyaların parça id'leri değişmez; deneyleri karşılaştırmak kolaylaşır. Id'ye bakınca parçanın hangi dosyadan geldiği de görülür. | Sayısal id'ye göre daha uzun; aynı dosya içinde bölümler değişirse o dosyanın id'leri kayar. |
+| Kod `src/docs_asistan/` paketinde | Modüller birbirini import edebilir; ileride test ve API eklemek kolaylaşır | `python -m` ile repo kökünden çalıştırmak gerekiyor |
+| Parça boyutu en fazla 200, en az 30 kelime | Embedding modeli yaklaşık 256 token (≈200 kelime) görüyor | Parça boyutu deneyi Faz 2'de yapılacak |
+| Kod blokları, girintili bloklar ve tablolar bölünmüyor | Ortasından kesilen kod anlamsız olur | Parçaların %7'si 200 kelimeyi aşıyor |
+| Kısa bölümler komşusuyla birleşiyor, uzun olanın başlık yolu kalıyor, kısa olanın başlığı metne ekleniyor | Kısa bölümün başlığı kaybolmuyor | Başlık yolu bazen içeriğin yalnızca bir kısmını tanımlıyor |
 
 ## Bilinen sınırlar
 
 - Benzer içerikli sayfalar var (ör. üç model türü için ayrı
   `efficiency` sayfaları). Arama yanlış model türünün sayfasını
   getirebilir.
-
+- Parçaların %7'si (64 parça) 200 kelimeyi aşıyor: uzun kod blokları,
+  tablolar ve ham HTML bölünmüyor. Embedding modeli yaklaşık 200
+  kelimeden sonrasını görmediği için bu parçaların sonu aramada
+  hesaba katılmıyor.
+- 30 kelimeden kısa bölümler komşusuyla birleştiriliyor ve uzun olanın
+  başlık yolunu alıyor. Kısa bölümün başlığı metnin başına ekleniyor,
+  ama başlık yolunda görünmüyor (ör. msmarco-v5.md'de "Changes in v4"
+  içeriği "Changes in v3" etiketiyle kaydediliyor).
 
 ## Yol haritası
 
