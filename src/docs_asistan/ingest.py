@@ -1,12 +1,13 @@
 from pathlib import Path
 import re
 
-BASLIK_DESENI = re.compile(r"^(#{1,6})\s+(.*)")
+BASLIK_DESENI_MD = re.compile(r"^(#{1,6})\s+(.*)")
+CIZGI_DESENI_RST = re.compile(r"^([=\-~^*+#_`:.'\"])\1{2,}\s*$")
 HAM_VERI = Path("./data/raw/sentence-transformers")
 CIKTI = Path("./data/chunks.jsonl")
 MIN_KELIME_DOSYA = 50
 HARIC_KLASORLER = {"package_reference", "_static", "_templates"}
-
+MODEL_TURLERI = {"sentence_transformer", "cross_encoder", "sparse_encoder", "multi_vector_encoder"}
 
 def dosyalari_bul(kok: Path) -> list[Path]:
     """Dahil/hariç kurallarına uyan .md ve .rst dosyalarını döndürür."""
@@ -50,17 +51,25 @@ def oku_ve_temizle(yol: Path) -> str:
     temiz_satirlar = [s for s in satirlar if not s.lstrip().startswith(".. include::")]
     return "\n".join(temiz_satirlar)
 
-def model_turu(yol: Path):
-    """Dosya yoluna göre model türünü döndürür."""
-    if "sentence_transformer" in yol.relative_to(HAM_VERI).parts:
-        return "sentence_transformer"
-    elif "cross_encoder" in yol.relative_to(HAM_VERI).parts:
-        return "cross_encoder"
-    elif "bi_encoder" in yol.relative_to(HAM_VERI).parts:
-        return "bi_encoder"
-    else:
-        return "bilinmiyor"
-    
+def model_turu(yol: Path) -> str:
+    """Dosya yoluna göre model türünü döndürür.""" 
+    parcalar = yol.relative_to(HAM_VERI).parts
+    for tur in MODEL_TURLERI:
+        if tur in parcalar:
+            return tur
+    return "genel"
+
+def rst_baslik_mi(satirlar: list[str], i: int) -> bool:
+    """i. satır başlık, i+1. satır alt çizgisi mi?"""
+    if i + 1 >= len(satirlar):
+        return False
+    baslik, cizgi = satirlar[i], satirlar[i + 1]
+    if not baslik.strip() or baslik[0].isspace():   # boş ya da girintili
+        return False
+    if i > 0 and satirlar[i - 1].strip():           # üstü boş satır olmalı
+        return False
+    return bool(CIZGI_DESENI_RST.match(cizgi)) and len(cizgi.rstrip()) >= len(baslik.rstrip())
+
 def basliklara_bol(metin: str, yol: Path) -> list[dict]:
     """Metni başlıklara göre böler. Her bölüm: kaynak_dosya, baslik_yolu, metin."""
     kaynak = yol.relative_to(HAM_VERI).as_posix()
@@ -76,31 +85,49 @@ def basliklara_bol(metin: str, yol: Path) -> list[dict]:
         if bolum_metni:                          # boş bölümleri kaydetme
             bolumler.append({
                 "kaynak_dosya": kaynak,
-                "baslik_yolu": " > ".join([tur] + baslik_yigini),
+                "baslik_yolu": " > ".join([tur] + [b for _, b in baslik_yigini]),
                 "metin": bolum_metni,
             })
 
-    for satir in metin.splitlines():
-        if satir.lstrip().startswith("```"):
-            kod_blogunda = not kod_blogunda
-            mevcut_satirlar.append(satir)        # kod bloğu metinde kalsın
-            continue
+    satirlar = metin.splitlines()
+    md_mi = yol.suffix == ".md"
+    cizgi_sirasi = []                    # RST: karakterlerin görülme sırası
+    i = 0
 
-        if not kod_blogunda:
-            eslesme = BASLIK_DESENI.match(satir)
-            if eslesme:
-                bolumu_kaydet()                  # önceki bölümü kaydet
-                mevcut_satirlar.clear()          # yeni bölüme başla
-                seviye = len(eslesme.group(1))
-                baslik = eslesme.group(2).strip()
-                baslik_yigini = baslik_yigini[:seviye - 1] + [baslik]
-                continue
+    while i < len(satirlar):
+        satir = satirlar[i]
+        seviye = None
+        adim = 1
 
-        mevcut_satirlar.append(satir)
+        if md_mi:
+            if satir.lstrip().startswith("```"):
+                kod_blogunda = not kod_blogunda
+            elif not kod_blogunda:
+                eslesme = BASLIK_DESENI_MD.match(satir)
+                if eslesme:
+                    seviye = len(eslesme.group(1))
+                    baslik = eslesme.group(2).strip()
+        elif rst_baslik_mi(satirlar, i):
+            karakter = satirlar[i + 1][0]
+            if karakter not in cizgi_sirasi:
+                cizgi_sirasi.append(karakter)
+            seviye = cizgi_sirasi.index(karakter) + 1
+            baslik = satir.strip()
+            adim = 2                     # alt çizgiyi de atla
+
+        if seviye is None:
+            mevcut_satirlar.append(satir)
+        else:
+            bolumu_kaydet()
+            mevcut_satirlar.clear()
+            while baslik_yigini and baslik_yigini[-1][0] >= seviye:
+                baslik_yigini.pop()
+            baslik_yigini.append((seviye, baslik))
+
+        i += adim
 
     bolumu_kaydet()                              # son bölümü de kaydet
-    return bolumler
-    
+    return bolumler    
 
 
 def boyut_ayarla(bolumler: list[dict]) -> list[dict]:
@@ -132,9 +159,26 @@ if __name__ == "__main__":
         print(f"Relative path: {yol.relative_to(HAM_VERI).as_posix()}")
     print(f"İşlenecek dosya: {len(metinler)}")
 
-    test_yolu = HAM_VERI / "docs/sentence_transformer/training_overview.md"
-    bolumler = basliklara_bol(metinler[test_yolu], test_yolu)
-    print(f"Bölüm sayısı: {len(bolumler)}")
-    for b in bolumler[:15]:
-        print(b["baslik_yolu"], "|", len(b["metin"].split()), "kelime")
     
+    # test_yolu = HAM_VERI / "docs/sentence_transformer/training_overview.md"
+    # bolumler = basliklara_bol(metinler[test_yolu], test_yolu)
+
+    # print(f"Bölüm sayısı: {len(bolumler)}")
+    # for b in bolumler[:15]:
+    #     print(b["baslik_yolu"], "|", len(b["metin"].split()), "kelime")
+    test_dosyalari = [
+    "docs/sentence_transformer/training_overview.md",
+    "docs/quickstart.rst",
+    "docs/sentence_transformer/usage/usage.rst",
+    ]
+    for t in test_dosyalari:
+        yol = HAM_VERI / t
+        bolumler = basliklara_bol(metinler[yol], yol)
+        print(f"\n{t}: {len(bolumler)} bölüm")
+        for b in bolumler[:8]:
+            print(" ", b["baslik_yolu"], "|", len(b["metin"].split()), "kelime")
+
+        for b in bolumler:
+            ilk_satir = b["metin"].splitlines()[0]
+            if set(ilk_satir.strip()) <= set("=-~^*+#"):
+                print("  UYARI çizgi kalmış:", b["baslik_yolu"])
