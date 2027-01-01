@@ -158,3 +158,74 @@ RST başlıkları, boyut ayarı ve kaydetme kaldı.
 
 **Yarın ilk iş:** 4. gün — embedding. Önce 3 cümleyle küçük bir deney,
 sonra model.max_seq_length değerini kontrol etmek.
+
+## 2027-01-01 — 4. gün
+
+**Hedef:** Parçaları vektörlere çevirip kaydetmek.
+**Durum:** Tamamlandı.
+
+**Sonuç:**
+- 880 parça → 880 × 384'lük vektör matrisi (data/embeddings.npy)
+- Id listesi ve meta dosyası (model adı, parça sayısı, boyut,
+  max_seq_length, tarih) kaydedildi
+- Bütün vektörlerin uzunluğu 1 (normalize edildi)
+- Üretim süresi: yaklaşık 45 saniye (CPU)
+
+**Deney (3 cümle):**
+- Vektör boyutu 384, model en fazla 256 token görüyor.
+- Anlamca yakın iki soru ("train a model on my own data" ve
+  "fine-tuning an embedding model"): 0.33. İlgisiz cümleyle: ≈ 0.
+- Kendi yazdığım kosinüs fonksiyonu kütüphanenin sonucuyla aynı:
+  nokta çarpımı / uzunlukların çarpımı.
+
+**Büyük bulgu: token sınırı**
+- 3. günde kelimeyle tahmin ettiğim oran %7'ydi.
+- Token ile ölçünce: parçaların %65'i (572 parça) 256 tokeni aşıyor,
+  ortalama 430 token. (İlk ölçüm sadece metin üzerindeydi, %62;
+  başlık yolu da modele gittiği için gerçek oran %65.)
+- Neden: kod ve RST işaretleri kelime başına yaklaşık 3 token üretiyor.
+- Karar: Şimdilik düzeltmiyorum. 6. günde ilk hit@3 puanını alıp,
+  Faz 2'de token bazlı parçalama ile farkı ölçeceğim.
+- Kesmenin etkisini azaltmak için başlık yolunu embedding metninin
+  en başına koydum; metin kesilse de konu bilgisi kalıyor.
+
+**embed.py kararları:**
+- `encode_document` kullanıyorum: bu model için encode ile aynı, ama
+  prompt kullanan bir modele geçince kodu değiştirmem gerekmeyecek.
+- `normalize_embeddings=True`: kosinüs benzerliği nokta çarpımına
+  dönüşüyor, 5. günde tek matris çarpımıyla arama yapılacak.
+- Meta dosyası: yanlış modelin vektörleriyle arama yapmak sessiz bir
+  hata olurdu; meta ile bunu kontrol edebileceğim.
+
+**Nerede takıldım?**
+- Meta iki kez yazılıyordu, biri repo kökünde yanlış bir meta.json
+  oluşturuyordu. Sildim.
+- JSON anahtarlarında Türkçe karakter kullanmışım; ASCII'ye çevirdim.
+- Kontrol satırları sadece yazdırıyordu; assert ekledim ki uyuşmazlık
+  olursa program dursun.
+
+**Sürüm kayması:**
+- README 127d1de diyordu, diskteki dokümanlar a664e91 sürümündeydi.
+  Muhtemelen data/raw klasöründe git pull çalıştırmışım.
+- Test setini kontrol ettim: bütün kaynak dosyalar mevcut. İki sürüm
+  arasında 9 .md/.rst dosyası değişmiş, hiçbiri test kaynağı değil.
+- README'yi a664e91'e güncelledim ve klasörü bu commit'e kilitledim
+  (detached HEAD). data/raw altında git pull çalıştırılmaz.
+
+**Öğrendiğim:**
+- Kosinüs benzerliğinde mutlak değer değil sıralama önemli. 0.33 düşük
+  görünse de ilgisiz cümlelerin 0'ına göre açık ara önde. Skorlar
+  modelden modele değişir, farklı modellerin skorları karşılaştırılmaz.
+- Kullanıcı dilindeki sorular küçük model için zor olacak; ilk hit@3
+  puanının düşük çıkması beklenen bir şey.
+- Tahmin ile ölçüm arasında 9 kat fark çıktı (%7 ve %65). Ölçüm, modele
+  gerçekten giden metin üzerinde yapılmalı.
+- Bir değerlendirmeyi uygulamadan önce kendim doğrulamalıyım: sürümü
+  ve token oranını kendi komutlarımla kontrol ettim.
+
+**Sonra bakılacaklar:**
+- Token bazlı parçalama (Faz 2'nin ilk deneyi)
+- examples/.../hpo/README.rst dahil edilmiyor (.md değil .rst)
+
+**Yarın ilk iş:** 5. gün — search.py. Yükleme ile aramayı ayrı
+fonksiyonlara bölmek, meta kontrolü, ara() fonksiyonunu yazmak.
