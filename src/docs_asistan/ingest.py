@@ -1,5 +1,7 @@
+from collections import Counter
 from pathlib import Path
 import re
+import json
 
 BASLIK_DESENI_MD = re.compile(r"^(#{1,6})\s+(.*)")
 CIZGI_DESENI_RST = re.compile(r"^([=\-~^*+#_`:.'\"])\1{2,}\s*$")
@@ -47,10 +49,26 @@ def haric_mi(yol: Path) -> bool:
 
 
 def oku_ve_temizle(yol: Path) -> str:
-    """Dosyayı okur, '.. include::' satırlarını siler."""
-    metin = yol.read_text(encoding="utf-8")
-    satirlar = metin.splitlines()
-    temiz_satirlar = [s for s in satirlar if not s.lstrip().startswith(".. include::")]
+    """Dosyayı okur, '.. include::' satırlarını ve eval-rst işaretlerini siler."""
+    temiz_satirlar = []
+    rst_blogunda = False
+    kod_blogunda = False
+
+    for satir in yol.read_text(encoding="utf-8").splitlines():
+        s = satir.strip()
+        if s.startswith(".. include::"):
+            continue
+        if not kod_blogunda and s.startswith("```{eval-rst}"):
+            rst_blogunda = True
+            temiz_satirlar.append("")           # işaret yerine boş satır
+        elif rst_blogunda and s == "```":
+            rst_blogunda = False
+            temiz_satirlar.append("")
+        else:
+            if s.startswith("```"):             # normal kod bloğu, kalsın
+                kod_blogunda = not kod_blogunda
+            temiz_satirlar.append(satir)
+
     return "\n".join(temiz_satirlar)
 
 def model_turu(yol: Path) -> str:
@@ -136,7 +154,6 @@ def paragraflara_ayir(metin: str) -> list[str]:
     paragraflar = []
     mevcut_paragraf = []
     kod_blogunda = False
-    rst_blogunda = False                                # ```{eval-rst} içi: kod değil, metin
 
     def paragrafi_bitir():
         if not mevcut_paragraf:
@@ -151,13 +168,7 @@ def paragraflara_ayir(metin: str) -> list[str]:
 
     for satir in metin.splitlines():
         s = satir.strip()
-        if not kod_blogunda and s.startswith("```{eval-rst}"):
-            paragrafi_bitir()
-            rst_blogunda = True                         # işaret satırını metne ekleme
-        elif rst_blogunda and s == "```":
-            paragrafi_bitir()
-            rst_blogunda = False
-        elif s.startswith("```"):
+        if s.startswith("```"):
             kod_blogunda = not kod_blogunda
             mevcut_paragraf.append(satir)
         elif not s and not kod_blogunda:
@@ -245,14 +256,31 @@ def boyut_ayarla(bolumler: list[dict]) -> list[dict]:
     return kisa_bolumleri_birlestir(parcalar)
 
 def kaydet(parcalar: list[dict], cikti: Path) -> None:
-    """Parçaları JSONL olarak yazar, istatistikleri yazdırır."""
-    ...
+    """Parçalara id verip JSONL olarak yazar, istatistikleri yazdırır."""
+    if not parcalar:
+        raise ValueError("Kaydedilecek parça yok, HAM_VERI yolunu kontrol et.")
+
+    sayac = Counter()                            # her dosyanın kendi sırası
+    with cikti.open("w", encoding="utf-8", newline="\n") as f:
+        for p in parcalar:
+            kaynak = p["kaynak_dosya"]
+            kayit = {"id": f"{kaynak}#{sayac[kaynak]}", **p}
+            sayac[kaynak] += 1
+            f.write(json.dumps(kayit, ensure_ascii=False) + "\n")
+
+    kelime_sayilari = [len(p["metin"].split()) for p in parcalar]
+    print(f"Toplam parça: {len(parcalar)}")
+    print(f"En kısa: {min(kelime_sayilari)}, en uzun: {max(kelime_sayilari)}, ortalama: {sum(kelime_sayilari) // len(kelime_sayilari)}")
+    print(f"Kaydedildi: {cikti}")
+    print(f"Farklı dosya: {len({p['kaynak_dosya'] for p in parcalar})}")
+    uzunlar = [p for p in parcalar if len(p["metin"].split()) > MAX_KELIME]
+    print(f"{MAX_KELIME} kelimeyi aşan parça: {len(uzunlar)} ({len(uzunlar) * 100 // len(parcalar)}%)")
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Dosyaları okur, parçalara böler ve JSONL olarak kaydeder."""
     dosyalar = dosyalari_bul(HAM_VERI)
-    print(f"Toplam: {len(dosyalar)}")
-    metinler = {}
+    tum_parcalar = []
     elenenler = []
 
     for yol in dosyalar:
@@ -260,66 +288,29 @@ if __name__ == "__main__":
         if len(metin.split()) < MIN_KELIME_DOSYA:
             elenenler.append(yol)
             continue
-        metinler[yol] = metin
+        bolumler = basliklara_bol(metin, yol)
+        tum_parcalar.extend(boyut_ayarla(bolumler))   # her dosya ayrı işlenir
 
-    print(f"Kısa olduğu için elenen: {len(elenenler)}")
-    # Elenen dosyaların yollarını yazdır
+    print(f"İşlenen dosya: {len(dosyalar) - len(elenenler)}, kısa olduğu için elenen: {len(elenenler)}")
     for yol in elenenler:
-        print(f"Relative path: {yol.relative_to(HAM_VERI).as_posix()}")
-    print(f"İşlenecek dosya: {len(metinler)}")
+        print(f"  {yol.relative_to(HAM_VERI).as_posix()}")
 
-    
-    # test_yolu = HAM_VERI / "docs/sentence_transformer/training_overview.md"
-    # bolumler = basliklara_bol(metinler[test_yolu], test_yolu)
+    kaydet(tum_parcalar, CIKTI)
+    #     # En uzun 5 parça
+    # en_uzunlar = sorted(tum_parcalar, key=lambda p: len(p["metin"].split()), reverse=True)[:5]
+    # for p in en_uzunlar:
+    #     ilk = p["metin"].splitlines()[0][:60]
+    #     print(f"  {len(p['metin'].split())} kelime | {p['kaynak_dosya']} | {ilk}")
 
-    # print(f"Bölüm sayısı: {len(bolumler)}")
-    # for b in bolumler[:15]:
-    #     print(b["baslik_yolu"], "|", len(b["metin"].split()), "kelime")
-    # test_dosyalari = [
-    # "docs/sentence_transformer/training_overview.md",
-    # "docs/quickstart.rst",
-    # "docs/sentence_transformer/usage/usage.rst",
-    # ]
-    # for t in test_dosyalari:
-    #     yol = HAM_VERI / t
-    #     bolumler = basliklara_bol(metinler[yol], yol)
-    #     print(f"\n{t}: {len(bolumler)} bölüm")
-    #     for b in bolumler[:8]:
-    #         print(" ", b["baslik_yolu"], "|", len(b["metin"].split()), "kelime")
+    # # Rastgele 5 parça (okunabilirlik kontrolü)
+    # import random
+    # random.seed(42)
+    # for p in random.sample(tum_parcalar, 5):
+    #     print("\n" + "=" * 60)
+    #     print(p["kaynak_dosya"], "|", p["baslik_yolu"])
+    #     print("-" * 60)
+    #     print(p["metin"][:600])
 
-    #     for b in bolumler:
-    #         ilk_satir = b["metin"].splitlines()[0]
-    #         if set(ilk_satir.strip()) <= set("=-~^*+#"):
-    #             print("  UYARI çizgi kalmış:", b["baslik_yolu"])
 
-    # yol = HAM_VERI / "docs/sentence_transformer/usage/usage.rst"
-    # paragraflar = paragraflara_ayir(metinler[yol])
-    # print(f"{len(paragraflar)} paragraf")
-    # for p in paragraflar:
-    #     print(len(p.split()), "kelime,", len(p.splitlines()), "satır |", p.splitlines()[0][:60])
-
-    # yol = HAM_VERI / "docs/sentence_transformer/training_overview.md"
-    # bolumler = basliklara_bol(metinler[yol], yol)
-    # model_bolumu = next(b for b in bolumler if b["baslik_yolu"].endswith("> Model"))
-    # parcalar = uzun_bolumu_bol(model_bolumu)
-    # print(f"Model bölümü: {len(model_bolumu['metin'].split())} kelime → {len(parcalar)} parça")
-    # for p in parcalar:
-    #     print(" ", len(p["metin"].split()), "kelime |", p["baslik_yolu"])
-
-    yol = HAM_VERI / "docs/sentence_transformer/training_overview.md"
-    bolumler = basliklara_bol(metinler[yol], yol)
-    parcalar = boyut_ayarla(bolumler)
-    kelimeler = [len(p["metin"].split()) for p in parcalar]
-    print(f"{len(bolumler)} bölüm → {len(parcalar)} parça")
-    print(f"En kısa: {min(kelimeler)}, en uzun: {max(kelimeler)}, ortalama: {sum(kelimeler) // len(kelimeler)}")
-    print(f"Toplam kelime: önce {sum(len(b['metin'].split()) for b in bolumler)}, sonra {sum(kelimeler)}")
-    # 1. Beklenen kayıp: her eval-rst bloğu 2 satır siler
-    blok_sayisi = metinler[yol].count("{eval-rst}")
-    print(f"eval-rst blok sayısı: {blok_sayisi} → beklenen kayıp ≈ {blok_sayisi * 2}")
-
-    # 2. Sadece bölme adımından sonra toplam
-    bolunmus = [p for b in bolumler for p in uzun_bolumu_bol(b)]
-    print(f"Bölmeden sonra: {sum(len(p['metin'].split()) for p in bolunmus)}")
-
-    # 3. Birleştirmeden sonra toplam (zaten hesaplanıyor)
-    print(f"Birleştirmeden sonra: {sum(kelimeler)}")
+if __name__ == "__main__":
+    main()
