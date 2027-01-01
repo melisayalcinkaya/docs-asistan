@@ -47,7 +47,7 @@ ama hangi sayfaya bakacağını bilmeyen kişiler.
   - Kaynak kod, testler, notebook'lar, görseller
 - Temizlik: `.. include::` satırları parçalamadan önce siliniyor
 - Toplam: 111 dosya, 880 parça (ortalama 135 kelime, en kısa 30, en uzun 858)
-- Sürüm: commit `127d1de` (2026-12-26 tarihinde alındı)
+- Sürüm: commit `a664e91` (2026-12-29 tarihinde alındı)
 
 Ham veri `data/raw/` altında tutulur ve değiştirilmez. Tüm seçim
 `src/ingest.py` içinde yapılır.
@@ -60,7 +60,7 @@ git clone https://github.com/melisayalcinkaya/docs-asistan.git
 cd docs-asistan
 uv sync
 git clone https://github.com/huggingface/sentence-transformers.git data/raw/sentence-transformers
-git -C data/raw/sentence-transformers checkout 127d1dea0ffe09097fcb08c57f71541c637e4e76
+git -C data/raw/sentence-transformers checkout a664e91a001764b7ec2e9cc5fe90d0f3d7a4c0ea
 ```
 
 ## Kullanım
@@ -79,16 +79,18 @@ Henüz yok, 5. günde eklenecek.
 | Parça boyutu en fazla 200, en az 30 kelime | Embedding modeli yaklaşık 256 token (≈200 kelime) görüyor | Parça boyutu deneyi Faz 2'de yapılacak |
 | Kod blokları, girintili bloklar ve tablolar bölünmüyor | Ortasından kesilen kod anlamsız olur | Parçaların %7'si 200 kelimeyi aşıyor |
 | Kısa bölümler komşusuyla birleşiyor, uzun olanın başlık yolu kalıyor, kısa olanın başlığı metne ekleniyor | Kısa bölümün başlığı kaybolmuyor | Başlık yolu bazen içeriğin yalnızca bir kısmını tanımlıyor |
+| Token sınırı sorunu ilk ölçümden sonra düzeltilecek | Önce mevcut parçalamayla ilk hit@3 puanı alınacak, sonra token bazlı parçalama ile farkı ölçülecek | İlk puan, parçaların %65'si kesilmiş haliyle alınacak |
 
 ## Bilinen sınırlar
 
 - Benzer içerikli sayfalar var (ör. üç model türü için ayrı
   `efficiency` sayfaları). Arama yanlış model türünün sayfasını
   getirebilir.
-- Parçaların %7'si (64 parça) 200 kelimeyi aşıyor: uzun kod blokları,
-  tablolar ve ham HTML bölünmüyor. Embedding modeli yaklaşık 200
-  kelimeden sonrasını görmediği için bu parçaların sonu aramada
-  hesaba katılmıyor.
+- Parçaların %65'si (572 parça) embedding modelinin 256 token sınırını
+  aşıyor; ortalama parça 430 token. Parçalama kelime sayısıyla yapılıyor
+  ama kod ve RST işaretleri kelime başına yaklaşık 3 token üretiyor.
+  Bu parçaların 256 tokenden sonraki kısmı aramada görülmüyor.
+  Faz 2'de token bazlı parçalama denenecek.
 - 30 kelimeden kısa bölümler komşusuyla birleştiriliyor ve uzun olanın
   başlık yolunu alıyor. Kısa bölümün başlığı metnin başına ekleniyor,
   ama başlık yolunda görünmüyor (ör. msmarco-v5.md'de "Changes in v4"
